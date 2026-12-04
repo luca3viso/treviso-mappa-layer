@@ -7,4 +7,4 @@ Apri https://luca3viso.github.io/treviso-mappa-layer/ oppure scarica il reposito
 Serve internet: la libreria 3D (three.js) viene caricata da jsDelivr.
 
 Dati: © OpenStreetMap contributors (ODbL), Overture Maps Foundation.
-Generati con uno script Python da dati OpenStreetMap; i tetti sono semplificati a lastre piatte.
+Layer Ponti: impronta dei ponti. Generati con uno script Python da dati OpenStreetMap; i tetti sono semplificati a lastre piatte.
