@@ -17,6 +17,15 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #bcd3e0; fon
   padding: 3px 7px; border-radius: 4px; z-index: 5; }
 #aiuto { left: 12px; }
 #attr { right: 10px; }
+#barra { position: fixed; bottom: 34px; left: 50%; transform: translateX(-50%); z-index: 6; display: flex; gap: 6px; }
+#barra button, #comandi button { background: rgba(255,255,255,0.93); border: 1px solid #889; border-radius: 6px;
+  padding: 6px 10px; font-size: 14px; cursor: pointer; box-shadow: 0 1px 4px rgba(0,0,0,0.2); }
+#barra button.on { background: #2b6cb0; color: #fff; border-color: #2b6cb0; }
+#comandi { position: fixed; bottom: 80px; left: 50%; transform: translateX(-50%); z-index: 6; display: none;
+  background: rgba(255,255,255,0.96); padding: 12px 16px; border-radius: 8px; box-shadow: 0 2px 12px rgba(0,0,0,0.25);
+  font-size: 13px; line-height: 1.6; min-width: 320px; }
+#comandi h2 { font-size: 15px; margin: 0 0 6px; }
+#comandi kbd { background: #eee; border: 1px solid #bbb; border-radius: 3px; padding: 0 4px; font-family: inherit; }
 </style>
 <script>window.MAPPA_DATI = {};</script>
 <script type="importmap">
@@ -32,7 +41,26 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #bcd3e0; fon
   <button id="tutti">Accendi tutti</button><button id="nessuno">Spegni tutti</button>
   <div id="stato"></div>
 </div>
-<div class="nota" id="aiuto">Trascina = ruota · rotella = zoom · tasto destro = sposta</div>
+<div class="nota" id="aiuto">Barra in basso: mano, zoom, vista · tasto ? = comandi da tastiera</div>
+<div id="barra">
+  <button id="mano">✋ Mano</button>
+  <button id="zin" title="Zoom avanti">+</button>
+  <button id="zout" title="Zoom indietro">−</button>
+  <button id="home" title="Torna alla vista iniziale (R)">⌂ Vista iniziale</button>
+  <button id="alto" title="Vista dall'alto (7 del tastierino)">⬇ Dall'alto</button>
+  <button id="aiutoBtn" title="Elenco comandi (?)">? Comandi</button>
+</div>
+<div id="comandi">
+  <h2>Comandi</h2>
+  <b>Mouse</b><br>
+  ✋ Mano (pulsante in basso): con la mano attiva, trascina col sinistro per spostare<br>
+  Tasto sinistro trascina = ruota (se la mano è spenta) · Shift + sinistro = sposta<br>
+  Tasto destro trascina = sposta · Rotella = zoom · Clic su un punto = nome<br>
+  <b>Tastiera</b><br>
+  <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> o frecce = sposta · <kbd>Q</kbd>/<kbd>E</kbd> o PagSu/PagGiu = zoom<br>
+  <kbd>+</kbd> <kbd>−</kbd> = zoom · <kbd>R</kbd> = vista iniziale · <kbd>7</kbd> (tastierino) = dall'alto<br>
+  <kbd>1</kbd> (tastierino) = vista da sud · <kbd>3</kbd> (tastierino) = vista da est · <kbd>?</kbd> = mostra/nascondi
+</div>
 <div class="nota" id="attr"></div>
 
 <script type="module">
@@ -60,7 +88,85 @@ addEventListener('resize', () => {
   cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix();
   rend.setSize(innerWidth, innerHeight);
 });
-rend.setAnimationLoop(() => { ctr.update(); rend.render(scena, cam); });
+// ---------- comandi di navigazione (stile Blender: mano, zoom, viste, tasti) ----------
+ctr.enableDamping = true;
+ctr.dampingFactor = 0.12;
+ctr.minDistance = 40;
+const VISTA0 = { p: cam.position.clone(), t: ctr.target.clone() };
+const tenuti = new Set();
+const manoBtn = document.getElementById('mano');
+let manoOn = false;
+function impostaMano(on) {
+  manoOn = on;
+  ctr.mouseButtons.LEFT = on ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
+  manoBtn.classList.toggle('on', on);
+}
+manoBtn.onclick = () => impostaMano(!manoOn);
+
+// sposta vista e punto guardato sul piano: dx a destra, dz in avanti (rispetto allo schermo)
+function sposta(dx, dz) {
+  const d = cam.position.distanceTo(ctr.target);
+  const avanti = new THREE.Vector3();
+  cam.getWorldDirection(avanti);
+  avanti.y = 0;
+  avanti.normalize();
+  const destra = new THREE.Vector3().crossVectors(avanti, new THREE.Vector3(0, 1, 0)).normalize();
+  const v = destra.multiplyScalar(dx * d * 0.02).add(avanti.multiplyScalar(dz * d * 0.02));
+  cam.position.add(v);
+  ctr.target.add(v);
+}
+function zoom(verso) { // verso > 0 = avvicina
+  if (verso > 0) ctr.dollyIn(1.2); else ctr.dollyOut(1.2);
+}
+function vistaDallAlto() {
+  const d = cam.position.distanceTo(ctr.target);
+  cam.position.set(ctr.target.x, ctr.target.y + d, ctr.target.z + 0.01);
+}
+function vistaDaSud() {
+  const d = cam.position.distanceTo(ctr.target);
+  cam.position.set(ctr.target.x, ctr.target.y + d * 0.3, ctr.target.z + d);
+}
+function vistaDaEst() {
+  const d = cam.position.distanceTo(ctr.target);
+  cam.position.set(ctr.target.x + d, ctr.target.y + d * 0.3, ctr.target.z);
+}
+function vistaIniziale() { cam.position.copy(VISTA0.p); ctr.target.copy(VISTA0.t); }
+
+document.getElementById('zin').onclick = () => zoom(1);
+document.getElementById('zout').onclick = () => zoom(-1);
+document.getElementById('home').onclick = vistaIniziale;
+document.getElementById('alto').onclick = vistaDallAlto;
+const comandi = document.getElementById('comandi');
+const aiutoBtn = document.getElementById('aiutoBtn');
+aiutoBtn.onclick = () => { comandi.style.display = comandi.style.display === 'block' ? 'none' : 'block'; };
+
+const SU = ['w', 'arrowup'], GIU = ['s', 'arrowdown'], SIN = ['a', 'arrowleft'], DES = ['d', 'arrowright'];
+const ZOOM_IN = ['q', 'pageup'], ZOOM_OUT = ['e', 'pagedown'];
+const tieni = (lista) => lista.some((k) => tenuti.has(k));
+addEventListener('keydown', (e) => {
+  const k = e.key.toLowerCase();
+  if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'pageup', 'pagedown', ' '].includes(k)) e.preventDefault();
+  if ([...SU, ...GIU, ...SIN, ...DES, ...ZOOM_IN, ...ZOOM_OUT].includes(k)) tenuti.add(k);
+  if (e.code === 'Numpad7') vistaDallAlto();
+  else if (e.code === 'Numpad1') vistaDaSud();
+  else if (e.code === 'Numpad3') vistaDaEst();
+  else if (k === '+' || k === '=' || e.code === 'NumpadAdd') zoom(1);
+  else if (k === '-' || e.code === 'NumpadSubtract') zoom(-1);
+  else if (k === 'r' || e.code === 'Home') vistaIniziale();
+  else if (k === '?') aiutoBtn.onclick();
+});
+addEventListener('keyup', (e) => tenuti.delete(e.key.toLowerCase()));
+addEventListener('blur', () => tenuti.clear());
+
+rend.setAnimationLoop(() => {
+  const dx = (tieni(DES) ? 1 : 0) - (tieni(SIN) ? 1 : 0);
+  const dz = (tieni(SU) ? 1 : 0) - (tieni(GIU) ? 1 : 0);
+  if (dx || dz) sposta(dx * 0.5, dz * 0.5);
+  if (tieni(ZOOM_IN)) ctr.dollyIn(1.02);
+  if (tieni(ZOOM_OUT)) ctr.dollyOut(1.02);
+  ctr.update();
+  rend.render(scena, cam);
+});
 
 // ---------- costruttori dei layer ----------
 const mat = (c) => new THREE.MeshLambertMaterial({ color: c, side: THREE.DoubleSide });
