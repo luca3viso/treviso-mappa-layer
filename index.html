@@ -149,15 +149,16 @@ aiutoBtn.onclick = () => { comandi.style.display = comandi.style.display === 'bl
 
 const SU = ['w', 'arrowup'], GIU = ['s', 'arrowdown'], SIN = ['a', 'arrowleft'], DES = ['d', 'arrowright'];
 const ZOOM_IN = ['q', 'pageup'], ZOOM_OUT = ['e', 'pagedown'];
-// un tocco rapido del tasto deve gia' muovere la vista: dopo la pressione il movimento continua per 0,25 s
-const ultimoTasto = {};
-const tieni = (lista) => lista.some((k) => tenuti.has(k) || performance.now() - (ultimoTasto[k] || 0) < 250);
+// un tocco rapido del tasto deve gia' muovere la vista: dopo la pressione il movimento continua per 12 fotogrammi
+// (conta i fotogrammi, non il tempo: se il PC disegna piano il movimento non si perde)
+const impulso = {};
+const tieni = (lista) => lista.some((k) => tenuti.has(k) || (impulso[k] || 0) > 0);
 addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'pageup', 'pagedown', ' '].includes(k)) e.preventDefault();
   if ([...SU, ...GIU, ...SIN, ...DES, ...ZOOM_IN, ...ZOOM_OUT].includes(k)) {
     tenuti.add(k);
-    ultimoTasto[k] = performance.now();
+    impulso[k] = 12;
   }
   if (e.code === 'Numpad7') vistaDallAlto();
   else if (e.code === 'Numpad1') vistaDaSud();
@@ -176,6 +177,7 @@ rend.setAnimationLoop(() => {
   if (dx || dz) sposta(dx * 0.25, dz * 0.25);
   if (tieni(ZOOM_IN)) zoomPer(1 / 1.02);
   if (tieni(ZOOM_OUT)) zoomPer(1.02);
+  for (const k in impulso) if (impulso[k] > 0) impulso[k]--;
   // tieni il punto guardato dentro la citta' e la camera sopra il piano
   ctr.target.x = Math.max(-2100, Math.min(2100, ctr.target.x));
   ctr.target.z = Math.max(-2100, Math.min(2100, ctr.target.z));
