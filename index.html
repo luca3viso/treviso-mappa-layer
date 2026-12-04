@@ -92,6 +92,8 @@ addEventListener('resize', () => {
 ctr.enableDamping = true;
 ctr.dampingFactor = 0.12;
 ctr.minDistance = 40;
+ctr.maxDistance = 5000;            // abbastanza per vedere tutta la citta', non di piu'
+ctr.maxPolarAngle = Math.PI * 0.49; // non scendere sotto il piano della mappa (altrimenti si vede solo il cielo)
 const VISTA0 = { p: cam.position.clone(), t: ctr.target.clone() };
 const tenuti = new Set();
 const manoBtn = document.getElementById('mano');
@@ -115,9 +117,14 @@ function sposta(dx, dz) {
   cam.position.add(v);
   ctr.target.add(v);
 }
-function zoom(verso) { // verso > 0 = avvicina
-  if (verso > 0) ctr.dollyIn(1.2); else ctr.dollyOut(1.2);
+// zoom: fattore < 1 avvicina, > 1 allontana (la distanza resta tra minDistance e maxDistance)
+function zoomPer(fattore) {
+  const off = cam.position.clone().sub(ctr.target);
+  const nuova = Math.max(ctr.minDistance, Math.min(ctr.maxDistance, off.length() * fattore));
+  off.setLength(nuova);
+  cam.position.copy(ctr.target).add(off);
 }
+function zoom(verso) { zoomPer(verso > 0 ? 1 / 1.2 : 1.2); }
 function vistaDallAlto() {
   const d = cam.position.distanceTo(ctr.target);
   cam.position.set(ctr.target.x, ctr.target.y + d, ctr.target.z + 0.01);
@@ -167,8 +174,13 @@ rend.setAnimationLoop(() => {
   const dx = (tieni(DES) ? 1 : 0) - (tieni(SIN) ? 1 : 0);
   const dz = (tieni(SU) ? 1 : 0) - (tieni(GIU) ? 1 : 0);
   if (dx || dz) sposta(dx * 0.25, dz * 0.25);
-  if (tieni(ZOOM_IN)) ctr.dollyIn(1.02);
-  if (tieni(ZOOM_OUT)) ctr.dollyOut(1.02);
+  if (tieni(ZOOM_IN)) zoomPer(1 / 1.02);
+  if (tieni(ZOOM_OUT)) zoomPer(1.02);
+  // tieni il punto guardato dentro la citta' e la camera sopra il piano
+  ctr.target.x = Math.max(-2100, Math.min(2100, ctr.target.x));
+  ctr.target.z = Math.max(-2100, Math.min(2100, ctr.target.z));
+  ctr.target.y = 0;
+  if (cam.position.y < 15) cam.position.y = 15;
   ctr.update();
   rend.render(scena, cam);
 });
