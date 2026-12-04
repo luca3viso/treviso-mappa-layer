@@ -142,6 +142,54 @@ function vegetazione(d, tipo) {
   return mesh;
 }
 
+// ---------- punti di interesse (un layer per categoria, tutti dal file pois) ----------
+const POI = [
+  ['stazione',         'Stazione (treni)',     0xd7263d],
+  ['tabaccheria',      'Tabaccherie',          0x8e44ad],
+  ['supermercato',     'Supermercati',         0x27ae60],
+  ['benzinaio',        'Benzinai',             0xf39c12],
+  ['fermata_bus',      'Fermate bus',          0x2980b9],
+  ['scuola_media',     'Scuole medie',         0xe67e22],
+  ['scuola_superiore', 'Scuole superiori',     0xc0392b],
+  ['altra_scuola',     'Altre scuole',         0x7f8c8d],
+];
+const POI_MESH = [];
+function poi(d, L) {
+  const pts = d.d.filter((p) => p[2] === L.cat);
+  const grp = new THREE.Group();
+  if (!pts.length) return grp;
+  const m = new THREE.InstancedMesh(new THREE.SphereGeometry(20, 8, 6),
+    new THREE.MeshLambertMaterial({ color: L.colore, emissive: L.colore, emissiveIntensity: 0.3 }), pts.length);
+  const mx = new THREE.Matrix4();
+  pts.forEach((p, k) => { mx.makeTranslation(p[0], 30, p[1]); m.setMatrixAt(k, mx); });
+  m.instanceMatrix.needsUpdate = true;
+  m.userData = { nomi: pts.map((p) => p[3]), L };
+  grp.add(m);
+  POI_MESH.push(m);
+  return grp;
+}
+
+// clic su un punto: mostra nome e tipo
+const info = document.createElement('div');
+info.className = 'nota';
+info.style.cssText = 'top:12px;right:12px;bottom:auto;display:none;font-size:14px;max-width:320px;';
+document.body.appendChild(info);
+const rc = new THREE.Raycaster(), mouse = new THREE.Vector2();
+let giu = null;
+rend.domElement.addEventListener('pointerdown', (e) => { giu = [e.clientX, e.clientY]; });
+rend.domElement.addEventListener('pointerup', (e) => {
+  if (!giu || Math.hypot(e.clientX - giu[0], e.clientY - giu[1]) > 5) return;
+  const r = rend.domElement.getBoundingClientRect();
+  mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  rc.setFromCamera(mouse, cam);
+  const visibili = POI_MESH.filter((m) => m.userData.L.gruppo && m.userData.L.gruppo.visible);
+  const hit = rc.intersectObjects(visibili, false)[0];
+  if (!hit) { info.style.display = 'none'; return; }
+  const nome = hit.object.userData.nomi[hit.instanceId] || '(senza nome)';
+  info.textContent = hit.object.userData.L.nome + ': ' + nome;
+  info.style.display = 'block';
+});
+
 // ---------- layer ----------
 const LAYERS = [
   { id: 'terreno',     nome: 'Terreno e prati',          on: true,  build: (d) => terreno(d) },
@@ -156,11 +204,13 @@ const LAYERS = [
   { id: 'tetti',       nome: 'Tetti (lastre piatte)',    on: true,  build: tetti },
   { id: 'alberi',      nome: 'Alberi',                   on: true,  build: (d) => vegetazione(d, 'alberi') },
   { id: 'cespugli',    nome: 'Cespugli',                 on: false, build: (d) => vegetazione(d, 'cespugli') },
+  ...POI.map(([id, nome, colore], i) => ({ id: 'poi_' + id, file: 'pois', cat: i, colore, nome, on: false, build: poi })),
 ];
 
 // ---------- caricamento a richiesta (ogni layer e' un file .js) ----------
 const stato = document.getElementById('stato');
 function carica(id) {
+  if (window.MAPPA_DATI[id]) return Promise.resolve(window.MAPPA_DATI[id]);
   return new Promise((ok, ko) => {
     const s = document.createElement('script');
     s.src = 'dati/' + id + '.js';
@@ -186,8 +236,8 @@ async function accendi(L, on) {
   if (on && !L.gruppo) {
     if (!L.caricamento) {
       stato.textContent = 'Carico: ' + L.nome + '…';
-      L.caricamento = carica(L.id).then((d) => {
-        L.gruppo = L.build(d);
+      L.caricamento = carica(L.file || L.id).then((d) => {
+        L.gruppo = L.build(d, L);
         scena.add(L.gruppo);
         stato.textContent = '';
       }).catch(() => {
