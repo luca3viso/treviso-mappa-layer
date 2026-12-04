@@ -66,6 +66,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #bcd3e0; fon
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // ---------- scena ----------
 const scena = new THREE.Scene();
@@ -283,10 +284,18 @@ function poi(d, L) {
   const pts = d.d.filter((p) => p[2] === L.cat);
   const grp = new THREE.Group();
   if (!pts.length) return grp;
-  const m = new THREE.InstancedMesh(new THREE.SphereGeometry(20, 8, 6),
-    new THREE.MeshLambertMaterial({ color: L.colore, emissive: L.colore, emissiveIntensity: 0.3 }), pts.length);
+  // puntina: la punta sta a terra (y = 0) nel punto esatto, la testa colorata sta sopra
+  const H = 36;                                   // altezza del gambo (m)
+  const gambo = new THREE.ConeGeometry(4, H, 8);  // punta in alto di default...
+  gambo.rotateX(Math.PI);                         // ...la giro: punta in basso
+  gambo.translate(0, H / 2, 0);                   // punta a y = 0, base a y = H
+  const testa = new THREE.SphereGeometry(13, 10, 8);
+  testa.translate(0, H + 13, 0);
+  const pin = mergeGeometries([gambo, testa]);
+  const m = new THREE.InstancedMesh(pin,
+    new THREE.MeshLambertMaterial({ color: L.colore, emissive: L.colore, emissiveIntensity: 0.25 }), pts.length);
   const mx = new THREE.Matrix4();
-  pts.forEach((p, k) => { mx.makeTranslation(p[0], 30, p[1]); m.setMatrixAt(k, mx); });
+  pts.forEach((p, k) => { mx.makeTranslation(p[0], 0, p[1]); m.setMatrixAt(k, mx); });
   m.instanceMatrix.needsUpdate = true;
   m.userData = { nomi: pts.map((p) => p[3]), L };
   grp.add(m);
