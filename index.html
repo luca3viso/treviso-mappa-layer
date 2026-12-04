@@ -142,11 +142,16 @@ aiutoBtn.onclick = () => { comandi.style.display = comandi.style.display === 'bl
 
 const SU = ['w', 'arrowup'], GIU = ['s', 'arrowdown'], SIN = ['a', 'arrowleft'], DES = ['d', 'arrowright'];
 const ZOOM_IN = ['q', 'pageup'], ZOOM_OUT = ['e', 'pagedown'];
-const tieni = (lista) => lista.some((k) => tenuti.has(k));
+// un tocco rapido del tasto deve gia' muovere la vista: dopo la pressione il movimento continua per 0,25 s
+const ultimoTasto = {};
+const tieni = (lista) => lista.some((k) => tenuti.has(k) || performance.now() - (ultimoTasto[k] || 0) < 250);
 addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'pageup', 'pagedown', ' '].includes(k)) e.preventDefault();
-  if ([...SU, ...GIU, ...SIN, ...DES, ...ZOOM_IN, ...ZOOM_OUT].includes(k)) tenuti.add(k);
+  if ([...SU, ...GIU, ...SIN, ...DES, ...ZOOM_IN, ...ZOOM_OUT].includes(k)) {
+    tenuti.add(k);
+    ultimoTasto[k] = performance.now();
+  }
   if (e.code === 'Numpad7') vistaDallAlto();
   else if (e.code === 'Numpad1') vistaDaSud();
   else if (e.code === 'Numpad3') vistaDaEst();
@@ -161,7 +166,7 @@ addEventListener('blur', () => tenuti.clear());
 rend.setAnimationLoop(() => {
   const dx = (tieni(DES) ? 1 : 0) - (tieni(SIN) ? 1 : 0);
   const dz = (tieni(SU) ? 1 : 0) - (tieni(GIU) ? 1 : 0);
-  if (dx || dz) sposta(dx * 0.5, dz * 0.5);
+  if (dx || dz) sposta(dx * 0.25, dz * 0.25);
   if (tieni(ZOOM_IN)) ctr.dollyIn(1.02);
   if (tieni(ZOOM_OUT)) ctr.dollyOut(1.02);
   ctr.update();
