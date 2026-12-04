@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Treviso — mappa a layer</title>
+<style>
+html, body { margin: 0; height: 100%; overflow: hidden; background: #bcd3e0; font-family: system-ui, sans-serif; }
+#pannello { position: fixed; top: 12px; left: 12px; z-index: 5; background: rgba(255,255,255,0.93);
+  padding: 12px 14px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.2); font-size: 14px;
+  max-height: 90vh; overflow: auto; min-width: 230px; }
+#pannello h1 { font-size: 17px; margin: 0 0 8px; }
+#pannello label { display: flex; gap: 8px; align-items: center; padding: 3px 0; cursor: pointer; }
+#pannello button { margin: 8px 6px 0 0; padding: 4px 9px; cursor: pointer; }
+#stato { font-size: 12px; color: #555; margin-top: 6px; min-height: 14px; }
+.nota { position: fixed; bottom: 6px; font-size: 12px; color: #223; background: rgba(255,255,255,0.8);
+  padding: 3px 7px; border-radius: 4px; z-index: 5; }
+#aiuto { left: 12px; }
+#attr { right: 10px; }
+</style>
+<script>window.MAPPA_DATI = {};</script>
+<script type="importmap">
+{ "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }
+</script>
+</head>
+<body>
+<div id="pannello">
+  <h1>Treviso — layer</h1>
+  <div id="liste"></div>
+  <button id="tutti">Accendi tutti</button><button id="nessuno">Spegni tutti</button>
+  <div id="stato"></div>
+</div>
+<div class="nota" id="aiuto">Trascina = ruota · rotella = zoom · tasto destro = sposta</div>
+<div class="nota" id="attr"></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// ---------- scena ----------
+const scena = new THREE.Scene();
+scena.background = new THREE.Color(0xbcd3e0);
+const cam = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 1, 30000);
+cam.position.set(0, 1400, 1700);
+const rend = new THREE.WebGLRenderer({ antialias: true });
+rend.setPixelRatio(Math.min(devicePixelRatio, 2));
+rend.setSize(innerWidth, innerHeight);
+document.body.appendChild(rend.domElement);
+const ctr = new OrbitControls(cam, rend.domElement);
+ctr.target.set(0, 0, 0);
+ctr.maxDistance = 9000;
+ctr.update();
+scena.add(new THREE.HemisphereLight(0xffffff, 0x667788, 1.1));
+const sole = new THREE.DirectionalLight(0xffffff, 1.2);
+sole.position.set(500, 1000, 300);
+scena.add(sole);
+addEventListener('resize', () => {
+  cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix();
+  rend.setSize(innerWidth, innerHeight);
+});
+rend.setAnimationLoop(() => { ctr.update(); rend.render(scena, cam); });
+
+// ---------- costruttori dei layer ----------
+const mat = (c) => new THREE.MeshLambertMaterial({ color: c, side: THREE.DoubleSide });
+
+function indicizzata(d, colore) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(d.p, 3));
+  g.setIndex(d.i);
+  g.computeVertexNormals();
+  return new THREE.Mesh(g, mat(colore));
+}
+
+function terreno(d) {
+  const grp = new THREE.Group();
+  const piano = new THREE.Mesh(new THREE.PlaneGeometry(4400, 4400), mat(0xd6e6c6));
+  piano.rotation.x = -Math.PI / 2;
+  piano.position.y = -0.02;
+  grp.add(piano, indicizzata(d, 0x9cc98a));
+  return grp;
+}
+
+function edifici(d) {
+  const pos = [], col = [];
+  const pal = d.pal.map((c) => new THREE.Color(c));
+  for (const [h, ci, fp] of d.b) {
+    const c = pal[ci];
+    const n = fp.length / 2;
+    for (let k = 0; k < n; k++) {
+      const j = (k + 1) % n;
+      const v = [
+        [fp[2 * k], 0, fp[2 * k + 1]], [fp[2 * j], 0, fp[2 * j + 1]],
+        [fp[2 * j], h, fp[2 * j + 1]], [fp[2 * k], h, fp[2 * k + 1]],
+      ];
+      for (const q of [0, 1, 2, 0, 2, 3]) {
+        pos.push(...v[q]);
+        col.push(c.r, c.g, c.b);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+}
+
+function tetti(d) {
+  const nV = d.p.length / 3;
+  const col = new Float32Array(nV * 3).fill(0.5);
+  const pal = d.pal.map((c) => new THREE.Color(c));
+  for (const [s, n, ci] of d.vb) {
+    const c = pal[ci];
+    for (let k = s; k < s + n; k++) { col[3 * k] = c.r; col[3 * k + 1] = c.g; col[3 * k + 2] = c.b; }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(d.p, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setIndex(d.i);
+  g.computeVertexNormals();
+  return new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+}
+
+// alberi / cespugli: una sola mesh ripetuta (InstancedMesh), leggera anche con 40.000 elementi
+function vegetazione(d, tipo) {
+  const alb = tipo === 'alberi';
+  const geo = alb ? new THREE.ConeGeometry(2.6, 9, 6) : new THREE.SphereGeometry(1.6, 6, 4);
+  const mesh = new THREE.InstancedMesh(geo, mat(alb ? 0x4f7f3a : 0x6f9a48), d.n);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+  const p = new THREE.Vector3(), s = new THREE.Vector3();
+  for (let k = 0; k < d.n; k++) {
+    const o = 6 * k;
+    p.set(d.d[o], d.d[o + 1] + (alb ? 4.5 : 0.8), d.d[o + 2]);
+    e.set(0, d.d[o + 4], 0); q.setFromEuler(e);
+    s.setScalar(d.d[o + 3]);
+    m.compose(p, q, s);
+    mesh.setMatrixAt(k, m);
+  }
+  mesh.instanceMatrix.needsUpdate = true;
+  return mesh;
+}
+
+// ---------- layer ----------
+const LAYERS = [
+  { id: 'terreno',     nome: 'Terreno e prati',          on: true,  build: (d) => terreno(d) },
+  { id: 'acqua',       nome: 'Acqua (canali, laghi)',    on: true,  build: (d) => indicizzata(d, 0x5b9bd5) },
+  { id: 'strade',      nome: 'Strade (asfalto)',         on: true,  build: (d) => indicizzata(d, 0x4a4a4f) },
+  { id: 'marciapiedi', nome: 'Marciapiedi, cordoli, piazze', on: true, build: (d) => indicizzata(d, 0xcfc8b8) },
+  { id: 'segnaletica', nome: 'Segnaletica (strisce)',    on: false, build: (d) => indicizzata(d, 0xf2f2ee) },
+  { id: 'mura',        nome: 'Mura',                     on: true,  build: (d) => indicizzata(d, 0xa08c74) },
+  { id: 'ferrovia',    nome: 'Ferrovia',                 on: true,  build: (d) => indicizzata(d, 0x6b5b4b) },
+  { id: 'edifici',     nome: 'Edifici (pareti)',         on: true,  build: edifici },
+  { id: 'tetti',       nome: 'Tetti (lastre piatte)',    on: true,  build: tetti },
+  { id: 'alberi',      nome: 'Alberi',                   on: true,  build: (d) => vegetazione(d, 'alberi') },
+  { id: 'cespugli',    nome: 'Cespugli',                 on: false, build: (d) => vegetazione(d, 'cespugli') },
+];
+
+// ---------- caricamento a richiesta (ogni layer e' un file .js) ----------
+const stato = document.getElementById('stato');
+function carica(id) {
+  return new Promise((ok, ko) => {
+    const s = document.createElement('script');
+    s.src = 'dati/' + id + '.js';
+    s.onload = () => { s.remove(); ok(window.MAPPA_DATI[id]); };
+    s.onerror = () => { s.remove(); ko(new Error(id)); };
+    document.head.appendChild(s);
+  });
+}
+
+const liste = document.getElementById('liste');
+for (const L of LAYERS) {
+  const lab = document.createElement('label');
+  const cb = document.createElement('input');
+  cb.type = 'checkbox';
+  cb.checked = L.on;
+  cb.onchange = () => accendi(L, cb.checked);
+  lab.append(cb, L.nome);
+  liste.append(lab);
+  L.cb = cb; L.gruppo = null; L.caricamento = null;
+}
+
+async function accendi(L, on) {
+  if (on && !L.gruppo) {
+    if (!L.caricamento) {
+      stato.textContent = 'Carico: ' + L.nome + '…';
+      L.caricamento = carica(L.id).then((d) => {
+        L.gruppo = L.build(d);
+        scena.add(L.gruppo);
+        stato.textContent = '';
+      }).catch(() => {
+        stato.textContent = 'Non riesco a caricare: ' + L.nome;
+        L.cb.checked = false;
+      });
+    }
+    await L.caricamento;
+  }
+  if (L.gruppo) L.gruppo.visible = on && L.cb.checked;
+}
+
+document.getElementById('tutti').onclick = () => { for (const L of LAYERS) { L.cb.checked = true; accendi(L, true); } };
+document.getElementById('nessuno').onclick = () => { for (const L of LAYERS) { L.cb.checked = false; accendi(L, false); } };
+
+for (const L of LAYERS) if (L.on) accendi(L, true);
+carica('meta').then((m) => { document.getElementById('attr').textContent = m.attribution; }).catch(() => {});
+</script>
+</body>
+</html>
