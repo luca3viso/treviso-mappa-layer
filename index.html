@@ -324,6 +324,93 @@ rend.domElement.addEventListener('pointerup', (e) => {
   info.style.display = 'block';
 });
 
+// ---------- SEGNAPOSTO_DA_URL ----------
+// Un immobile individuato altrove (es. Mappa Territoriale) può essere mostrato
+// qui con ?lat=..&lon=..&label=..  La scena è in metri (scala 1:1) e l'origine
+// è quella usata dal generatore del modello; se cambia, aggiornare le costanti.
+const ORIGINE_LAT = 45.6663475;
+const ORIGINE_LON = 12.2469815;
+const METRI_PER_GRADO_LAT = 111320;
+const METRI_PER_GRADO_LON = METRI_PER_GRADO_LAT * Math.cos(ORIGINE_LAT * Math.PI / 180);
+const LIMITE_SCENA = 2200;
+
+function latlonInScena(lat, lon) {
+  return {
+    x: (lon - ORIGINE_LON) * METRI_PER_GRADO_LON,
+    z: (ORIGINE_LAT - lat) * METRI_PER_GRADO_LAT,
+  };
+}
+
+function etichettaSprite(testo, colore) {
+  const tela = document.createElement('canvas');
+  const dpr = Math.min(devicePixelRatio, 2);
+  tela.width = 512 * dpr; tela.height = 128 * dpr;
+  const ctx = tela.getContext('2d');
+  ctx.scale(dpr, dpr);
+  ctx.fillStyle = 'rgba(255,255,255,0.95)';
+  ctx.strokeStyle = colore; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.roundRect(4, 4, 504, 120, 16); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#14202e';
+  ctx.font = '600 30px system-ui, sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const righe = String(testo || '').split('|').slice(0, 2);
+  righe.forEach((riga, i) => ctx.fillText(riga.slice(0, 42), 256, righe.length === 1 ? 64 : 44 + i * 40));
+  const tex = new THREE.CanvasTexture(tela);
+  tex.anisotropy = 4;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+  sprite.scale.set(110, 27.5, 1);
+  return sprite;
+}
+
+(function segnapostoDaUrl() {
+  const q = new URLSearchParams(location.search);
+  const lat = parseFloat(q.get('lat'));
+  const lon = parseFloat(q.get('lon'));
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+  const label = q.get('label') || '';
+  const colore = /^#[0-9a-f]{6}$/i.test(q.get('color') || '') ? q.get('color') : '#e5322d';
+  const { x: px, z: pz } = latlonInScena(lat, lon);
+  const dentro = Math.abs(px) < LIMITE_SCENA && Math.abs(pz) < LIMITE_SCENA;
+
+  const gruppo = new THREE.Group();
+  const altezza = dentro ? 70 : 140;
+  const raggio = dentro ? 14 : 28;
+  const cono = new THREE.Mesh(
+    new THREE.ConeGeometry(raggio, altezza, 10),
+    new THREE.MeshLambertMaterial({ color: colore, emissive: colore, emissiveIntensity: 0.35 }),
+  );
+  cono.rotation.x = Math.PI;              // punta verso il basso, appoggiata al suolo
+  cono.position.set(px, altezza / 2, pz);
+  const anello = new THREE.Mesh(
+    new THREE.RingGeometry(raggio * 1.4, raggio * 2.1, 40),
+    new THREE.MeshBasicMaterial({ color: colore, side: THREE.DoubleSide, transparent: true, opacity: 0.75 }),
+  );
+  anello.rotation.x = -Math.PI / 2;
+  anello.position.set(px, 0.6, pz);
+  gruppo.add(cono, anello);
+
+  if (label) {
+    const sprite = etichettaSprite(label.replace(/\|/g, ' | '), colore);
+    sprite.position.set(px, altezza + 60, pz);
+    gruppo.add(sprite);
+  }
+  scena.add(gruppo);
+
+  // Porta la vista sull'immobile; se è fuori dall'area modellata lo segnala.
+  ctr.target.set(px, 0, pz);
+  cam.position.set(px + 160, dentro ? 320 : 900, pz + 380);
+  ctr.update();
+  const avviso = document.createElement('div');
+  avviso.className = 'nota';
+  avviso.style.cssText = 'top:12px;right:12px;bottom:auto;max-width:320px;font-size:13px;';
+  avviso.textContent = dentro
+    ? (label || 'Immobile selezionato')
+    : 'Immobile fuori dall\'area modellata (oggi solo Treviso città): indicato in scala, non sulla sagoma.';
+  document.body.appendChild(avviso);
+})();
+
+
+
 // ---------- layer ----------
 const LAYERS = [
   { id: 'terreno',     nome: 'Terreno e prati',          on: true,  build: (d) => terreno(d) },
